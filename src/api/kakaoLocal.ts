@@ -32,20 +32,13 @@ export async function searchNearbyGasStations(
   center: { lat: number; lng: number },
   radiusM = 500,
 ): Promise<NearbyStations> {
-  const key = import.meta.env.VITE_KAKAO_REST_KEY;
-  if (!key) throw new Error('VITE_KAKAO_REST_KEY not set');
-
-  const url = new URL('https://dapi.kakao.com/v2/local/search/category.json');
-  url.searchParams.set('category_group_code', 'OL7');
-  url.searchParams.set('x', center.lng.toString());
-  url.searchParams.set('y', center.lat.toString());
-  url.searchParams.set('radius', radiusM.toString());
-  url.searchParams.set('sort', 'distance');
-  url.searchParams.set('size', '15');
-
-  const res = await fetch(url, {
-    headers: { Authorization: `KakaoAK ${key}` },
+  const params = new URLSearchParams({
+    x: center.lng.toString(),
+    y: center.lat.toString(),
+    radius: radiusM.toString(),
   });
+
+  const res = await fetch(`/api/proxy/kakao-local?${params}`);
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     throw new Error(`Kakao Local API ${res.status}: ${body || res.statusText}`);

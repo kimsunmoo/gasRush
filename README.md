@@ -47,16 +47,19 @@ GeoGuessr가 "내가 어디 있지?"를 푸는 게임이라면, GAS RUSH는 **"�
 - **Frontend**: React 18 + TypeScript + Vite 5
 - **Styling**: Tailwind CSS
 - **State**: Zustand
-- **Map / Roadview**: Kakao Maps SDK (Roadview)
-- **POI**: Kakao Local API (`category_group_code=OL7` 주유소)
+- **Map / Roadview**: Kakao Maps SDK (Roadview) — 클라이언트 직접 호출 (도메인 등록으로 보호)
+- **POI**: Kakao Local API (`category_group_code=OL7` 주유소) — 서버리스 프록시 함수 경유 (REST 키 서버 보관)
 
 ```
+api/
+└── proxy/
+    └── kakao-local.ts   # 서버리스 프록시 (Kakao REST 키 서버 보관)
 src/
-├── api/         # Kakao Local API 래퍼
-├── components/  # UI (HUD, 난이도 선택기, 로드뷰 마운트 등)
-├── data/        # 스폰 지역 가중치 테이블
-├── game/        # Zustand 게임 스토어 · 연료 로직 · 좌표 유틸
-├── hooks/       # 게임 루프(rAF) 등
+├── api/             # 프록시 호출 래퍼
+├── components/      # UI (HUD, 난이도 선택기, 로드뷰 마운트 등)
+├── data/            # 스폰 지역 가중치 테이블
+├── game/            # Zustand 게임 스토어 · 연료 로직 · 좌표 유틸
+├── hooks/           # 게임 루프(rAF) 등
 └── main.tsx
 ```
 
@@ -79,18 +82,24 @@ cp .env.example .env.local
 
 `.env.local` 채우기:
 ```env
-VITE_KAKAO_JS_KEY=발급받은_JavaScript_키
-VITE_KAKAO_REST_KEY=발급받은_REST_API_키
+VITE_KAKAO_JS_KEY=발급받은_JavaScript_키   # 클라이언트 (로드뷰 SDK)
+KAKAO_REST_KEY=발급받은_REST_API_키        # 서버 전용 (서버리스 프록시)
 ```
 
 ### 3. 개발 서버 실행
 
+**로컬에서 프록시 함수까지 함께 띄우려면 배포 플랫폼 CLI 사용을 권장합니다.** 예: Vercel을 쓴다면
 ```bash
 npm install
-npm run dev
+npm i -g vercel       # 최초 1회
+vercel link           # 프로젝트 연결
+vercel dev            # Vite + /api/* 함수 동시 실행
 ```
 
-→ http://localhost:5173
+함수 호출이 필요 없는 UI 작업만 한다면 기존 방식도 OK:
+```bash
+npm run dev           # → http://localhost:5173 (단, /api/proxy/kakao-local 은 404)
+```
 
 ### 4. 빌드
 
@@ -100,13 +109,23 @@ npm run preview    # 빌드 결과 로컬 미리보기
 npm run typecheck  # 타입 체크만
 ```
 
+### 5. Vercel 배포
+
+1. https://vercel.com → New Project → 이 저장소 import (Vite 자동 감지)
+2. **Settings → Environment Variables** 에서 등록 (Production / Preview / Development 모두 체크):
+   - `VITE_KAKAO_JS_KEY`
+   - `KAKAO_REST_KEY`
+3. 카카오 개발자 콘솔 → 플랫폼 → Web → 사이트 도메인에 `https://*.vercel.app` 또는 발급된 도메인 등록
+4. `api/proxy/kakao-local.ts` 는 Vercel이 자동으로 Edge Function으로 배포 (`/api/proxy/kakao-local`)
+
 ---
 
 ## ⚠️ 보안 노트
 
-- 카카오 REST 키는 클라이언트 번들에 노출되므로, **카카오 콘솔의 사이트 도메인 등록**으로만 보호됩니다.
-- 외부 공개 / 트래픽 확대 시점에는 **서버 프록시로 키를 옮기는 것을 권장**합니다.
+- **REST 키**: 서버리스 프록시 함수(`api/proxy/kakao-local.ts`)에서만 사용되며 클라이언트 번들에 포함되지 않습니다. 카카오 콘솔에서 **허용 IP 제한**을 두려면 프록시 함수의 출구 IP 범위를 등록해야 합니다(서버리스라 IP가 변동될 수 있음 — 일반적으론 비워두고 도메인 보호에 의존).
+- **JS SDK 키**: 로드뷰 SDK 로드용으로 `index.html`에 인라인됩니다. **카카오 콘솔의 사이트 도메인 등록**으로 보호하세요.
 - `.env.local`, `dist/`, `node_modules`는 `.gitignore`로 제외되어 있습니다.
+- 프록시 엔드포인트(`/api/proxy/kakao-local`)는 공개되어 있으므로 트래픽 폭주 우려 시 플랫폼 제공 Rate Limiting 또는 자체 토큰 검증 추가 검토.
 
 ---
 
